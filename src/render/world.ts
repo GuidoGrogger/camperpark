@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import type { BoxObstacle, PlanResult, Pose, SceneDef, VehicleProfile } from '../types.ts';
 import { buildCamper, type CamperModel } from './camper.ts';
+import {
+  createAsphaltMaterial,
+  createGrassMaterial,
+  createObstacleMaterial,
+  mapBoxUVsToMeters,
+} from './textures.ts';
 
 const COL_FWD = new THREE.Color(0x22c55e);
 const COL_REV = new THREE.Color(0xf59e0b);
@@ -23,6 +29,8 @@ export class World {
   private contactMarkers = new THREE.Group();
   private collisionFlash: THREE.Mesh;
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  private asphaltMat = createAsphaltMaterial();
+  private grassMat = createGrassMaterial();
 
   constructor(profile: VehicleProfile) {
     this.profile = profile;
@@ -83,19 +91,19 @@ export class World {
     this.clearPath();
     this.clearContacts();
 
-    // Umgebender Boden (Wiese)
-    const outer = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, 400),
-      new THREE.MeshStandardMaterial({ color: 0x7a9464, roughness: 1 })
-    );
+    // Umgebender Boden (Wiese); 1 Kachel = 2,5 m
+    this.grassMat.map?.repeat.set(160, 160);
+    const outer = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), this.grassMat);
     outer.position.z = -0.02;
     outer.receiveShadow = true;
     this.groundGroup.add(outer);
 
-    // Befahrbare Fläche (Asphalt)
+    // Befahrbare Fläche (Asphalt); 1 Kachel = 2 m
+    this.asphaltMat.map?.repeat.set(def.groundW / 2, def.groundH / 2);
+    this.asphaltMat.bumpMap?.repeat.set(def.groundW / 2, def.groundH / 2);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(def.groundW, def.groundH),
-      new THREE.MeshStandardMaterial({ color: 0x8e8e93, roughness: 0.95 })
+      this.asphaltMat
     );
     ground.receiveShadow = true;
     this.groundGroup.add(ground);
@@ -135,10 +143,9 @@ export class World {
 
   addObstacleMesh(ob: BoxObstacle): void {
     const h = ob.zTop - ob.zBase;
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(ob.sx, ob.sy, h),
-      new THREE.MeshStandardMaterial({ color: ob.color ?? 0x8a7f70, roughness: 0.9 })
-    );
+    const geo = new THREE.BoxGeometry(ob.sx, ob.sy, h);
+    mapBoxUVsToMeters(geo);
+    const mesh = new THREE.Mesh(geo, createObstacleMaterial(ob.color ?? 0x8a7f70));
     mesh.position.set(ob.cx, ob.cy, ob.zBase + h / 2);
     mesh.rotation.z = ob.rot;
     mesh.castShadow = true;

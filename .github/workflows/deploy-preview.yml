@@ -1,0 +1,68 @@
+# Veröffentlicht diesen Feature-Branch als Vorschau unter
+#   https://<user>.github.io/<repo>/preview/textures/
+# Dazu wird die GitHub-Pages-Site komplett neu zusammengesetzt:
+# main -> Wurzel (unverändert), dieser Branch -> /preview/textures/.
+#
+# Hinweis: Ein späterer Push auf main deployt (über deploy-pages.yml) wieder
+# nur main und entfernt die Vorschau – dieser Workflow lässt sich dann per
+# "Run workflow" (workflow_dispatch) erneut anstoßen.
+name: Deploy texture preview to GitHub Pages
+
+on:
+  push:
+    branches: [claude/texture-generation-deploy-zffa7l]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main (Haupt-Site)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+      - name: Checkout Vorschau-Branch
+        uses: actions/checkout@v4
+        with:
+          path: preview
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build main
+        working-directory: main
+        run: |
+          npm ci
+          npm run build
+      - name: Build Vorschau
+        working-directory: preview
+        run: |
+          npm ci
+          npm run build
+      - name: Site zusammensetzen
+        run: |
+          mkdir -p site/preview
+          cp -r main/dist/. site/
+          cp -r preview/dist site/preview/textures
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
