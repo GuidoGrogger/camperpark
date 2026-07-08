@@ -69,7 +69,13 @@ npm run dev:https      # HTTPS (selbstsigniert) – nötig für VR/Scan im LAN
 npm run build          # Typprüfung + Produktions-Build nach dist/
 npm run preview        # Produktions-Build lokal testen
 npm run test:planner   # Selbsttest: Reeds-Shepp, Hybrid-A*, Scan-Konvertierung
+npm run gen:textures   # Kachelbare Boden-/Wand-Texturen neu generieren
 ```
+
+Die Texturen (Asphalt, Wiese, Beton) in `public/textures/` sind prozedural
+generiert – deterministisch und nahtlos kachelbar, siehe
+[`scripts/generate-textures.mjs`](scripts/generate-textures.mjs). Sie sind
+eingecheckt; das Script muss nur nach Rezept-Änderungen erneut laufen.
 
 Fürs Handy/die Quest im lokalen Netz: Dev-Server starten und die angezeigte
 Netzwerk-URL im Gerät öffnen. WebXR verlangt HTTPS – entweder die
