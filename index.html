@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1c2733" />
+  <meta name="description" content="CamperScan & Park-Simulator – Rangiertraining mit den exakten Maßen des Bürstner Delphin T660" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <title>CamperPark – T660 Rangiertrainer</title>
+</head>
+<body>
+  <div id="app">
+    <canvas id="gl"></canvas>
+
+    <div id="topbar">
+      <button id="btnMenu" class="chip" title="Menü">☰</button>
+      <div id="viewSwitch">
+        <button data-view="cockpit" class="chip">Cockpit</button>
+        <button data-view="chase" class="chip active">Verfolger</button>
+        <button data-view="top" class="chip">Oben</button>
+        <button data-view="orbit" class="chip">Frei</button>
+      </div>
+      <button id="btnVr" class="chip hidden" title="VR-Modus (Meta Quest)">🥽 VR</button>
+      <button id="btnSound" class="chip" title="Warnton an/aus">🔊</button>
+    </div>
+
+    <div id="status">
+      <span id="stGear" class="stat">N</span>
+      <span id="stSpeed" class="stat">0,0 km/h</span>
+      <span id="stSteer" class="stat">0°</span>
+      <span id="stDist" class="stat ok">– m</span>
+    </div>
+
+    <div id="msg" class="hidden"></div>
+
+    <div id="actions">
+      <button id="btnGoal" class="act">🎯 Ziel</button>
+      <button id="btnPlan" class="act" disabled>🧭 Ideallinie</button>
+      <button id="btnFollow" class="act" disabled>▶ Abfahren</button>
+      <button id="btnEdit" class="act">✏️ Hindernis</button>
+      <button id="btnReset" class="act">↺ Reset</button>
+    </div>
+
+    <div id="driveControls">
+      <div id="steerBox">
+        <input type="range" id="steer" min="-100" max="100" value="0" step="1" />
+        <button id="steerCenter" class="chip">Geradeaus</button>
+      </div>
+      <div id="pedals">
+        <button id="pedalFwd" class="pedal">▲<small>vor</small></button>
+        <button id="pedalRev" class="pedal">▼<small>zurück</small></button>
+      </div>
+    </div>
+
+    <div id="hint" class="hidden"></div>
+
+    <div id="heightDialog" class="panel hidden">
+      <label>Hindernishöhe <input type="number" id="obHeight" value="2.0" min="0.05" max="8" step="0.1" /> m</label>
+      <label>Unterkante <input type="number" id="obBase" value="0" min="0" max="6" step="0.1" /> m</label>
+      <div class="row">
+        <button id="obOk" class="act">Übernehmen</button>
+        <button id="obCancel" class="act">Abbrechen</button>
+      </div>
+    </div>
+
+    <div id="menu" class="overlay hidden">
+      <div class="panel">
+        <h2>CamperPark <small>T660 Rangiertrainer</small></h2>
+
+        <h3>Szenen</h3>
+        <div id="sceneList"></div>
+        <div class="row">
+          <button id="btnSaveScene" class="act">💾 Szene speichern</button>
+        </div>
+
+        <h3>Fahrzeugprofil</h3>
+        <div id="profileForm" class="grid2"></div>
+        <div class="row">
+          <button id="btnSaveProfile" class="act">Profil übernehmen</button>
+        </div>
+
+        <h3>Umgebung scannen</h3>
+        <div id="scanInfo"></div>
+        <div class="row">
+          <button id="btnScan" class="act" disabled>🥽 Raum scannen (Quest)</button>
+        </div>
+
+        <h3>Kontaktprotokoll</h3>
+        <div id="contactLog"><em>Keine Kontakte.</em></div>
+
+        <h3>Datenschutz</h3>
+        <p class="fine">Alle Daten (Szenen, Profile) bleiben lokal auf diesem Gerät (IndexedDB).
+        Kamerabilder verlassen das Gerät nicht; ein optionaler Cloud-Rekonstruktionsmodus
+        wäre ausdrücklich opt-in und ist derzeit nicht aktiv.</p>
+
+        <div class="row">
+          <button id="btnCloseMenu" class="act">Schließen</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="vignette"></div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

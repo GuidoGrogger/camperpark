@@ -1,0 +1,26 @@
+{
+  "name": "CamperPark – T660 Rangiertrainer",
+  "short_name": "CamperPark",
+  "description": "Maßstabsgetreues Rangiertraining mit dem Bürstner Delphin T660: 3D-Simulator, Kollisionswarnung und Ideallinien-Planer.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1c2733",
+  "theme_color": "#1c2733",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
