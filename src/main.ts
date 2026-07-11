@@ -90,6 +90,7 @@ class App {
 
     this.applyScene(this.scene);
     this.wireUi(canvas);
+    this.maybeShowIntro();
     this.resize();
     addEventListener('resize', () => this.resize());
 
@@ -121,6 +122,33 @@ class App {
     this.planStart = null;
     this.world.clearPath();
     this.updateActionButtons();
+  }
+
+  // ---------- Einführung ----------
+
+  private static readonly INTRO_SEEN_KEY = 'camperpark.introSeen';
+
+  maybeShowIntro(): void {
+    let seen = false;
+    try {
+      seen = localStorage.getItem(App.INTRO_SEEN_KEY) === '1';
+    } catch {
+      // localStorage nicht verfügbar -> Einführung trotzdem zeigen
+    }
+    if (!seen) this.showIntro();
+  }
+
+  showIntro(): void {
+    $('intro').classList.remove('hidden');
+  }
+
+  closeIntro(): void {
+    $('intro').classList.add('hidden');
+    try {
+      localStorage.setItem(App.INTRO_SEEN_KEY, '1');
+    } catch {
+      // ignorieren, wenn Speichern nicht möglich ist
+    }
   }
 
   // ---------- Modus & UI ----------
@@ -580,6 +608,11 @@ class App {
       $('menu').classList.remove('hidden');
     });
     $('btnCloseMenu').addEventListener('click', () => $('menu').classList.add('hidden'));
+    $('btnIntroStart').addEventListener('click', () => this.closeIntro());
+    $('btnShowIntro').addEventListener('click', () => {
+      $('menu').classList.add('hidden');
+      this.showIntro();
+    });
     $('btnSaveScene').addEventListener('click', () => void this.saveCurrentScene());
     $('btnSaveProfile').addEventListener('click', () => void this.saveProfileFromForm());
 
