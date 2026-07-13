@@ -131,16 +131,6 @@ relative Pfade (`base: './'`) und läuft daher auch unter einem Unterpfad wie
 `https://<user>.github.io/<repo>/`. GitHub Pages liefert echtes HTTPS –
 VR und Raum-Scan auf der Quest funktionieren dort ohne Zertifikatswarnung.
 
-## 🎮 Bonus: Bodo Bußgeld – Ordnungsamt-Simulator
-
-Als kleines Extra liegt unter
-[`/ordnungsamt/`](https://guidogrogger.github.io/camperpark/ordnungsamt/) ein
-Mini-Browserspiel: Als fiktiver Ordnungsamts-Mitarbeiter **Bodo Bußgeld**
-sorgst du im Park für Ordnung – kleine Verstöße werden ermahnt, bei groben
-rufst du das Einsatz-Mobil. Die Regeln gelten für alle Parkbesucher:innen
-gleichermaßen. Läuft mit Tastatur und Touch, komplett offline-fähig in einer
-einzigen HTML-Datei ([`public/ordnungsamt/index.html`](public/ordnungsamt/index.html)).
-
 ## 🔒 Datenschutz
 
 Alle Daten bleiben lokal (IndexedDB). Es findet kein Upload statt – auch der
