@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bodo Bußgeld – Ordnungsamt-Simulator Berlin</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👮</text></svg>">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: #1a2b1a;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #wrap {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    background: #4a8f3c;
+    box-shadow: 0 0 60px rgba(0,0,0,.5);
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10, 20, 10, .82);
+    z-index: 10;
+  }
+  #overlay.hidden { display: none; }
+  .card {
+    max-width: 560px;
+    width: calc(100% - 32px);
+    max-height: calc(100% - 32px);
+    overflow-y: auto;
+    background: #f5f1e6;
+    border: 4px solid #24401f;
+    border-radius: 14px;
+    padding: 24px 28px;
+    color: #24301f;
+    box-shadow: 0 12px 40px rgba(0,0,0,.6);
+  }
+  .card h1 {
+    font-size: 26px;
+    color: #1d4ed8;
+    margin-bottom: 2px;
+  }
+  .card h2 { font-size: 15px; color: #4b5563; font-weight: 600; margin-bottom: 14px; }
+  .card p { font-size: 14px; line-height: 1.55; margin-bottom: 10px; }
+  .card ul { font-size: 14px; line-height: 1.6; margin: 0 0 12px 20px; }
+  .card .rules {
+    background: #e8efdd;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+  .card .fair {
+    font-size: 12.5px;
+    color: #55663f;
+    font-style: italic;
+  }
+  .card button {
+    display: block;
+    width: 100%;
+    margin-top: 14px;
+    padding: 13px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #fff;
+    background: #1d4ed8;
+    border: none;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  .card button:hover { background: #1e40af; }
+  .big { font-size: 40px; text-align: center; margin: 6px 0; }
+  .rank { text-align: center; font-size: 18px; font-weight: 700; color: #1d4ed8; margin-bottom: 10px; }
+  kbd {
+    background: #d8d2c0;
+    border: 1px solid #a8a28f;
+    border-bottom-width: 3px;
+    border-radius: 4px;
+    padding: 1px 7px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  /* Touch-Steuerung */
+  #touch { position: absolute; inset: 0; z-index: 5; pointer-events: none; display: none; }
+  body.touch #touch { display: block; }
+  #stick {
+    position: absolute;
+    left: 26px; bottom: 26px;
+    width: 130px; height: 130px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.14);
+    border: 2px solid rgba(255,255,255,.35);
+    pointer-events: auto;
+  }
+  #knob {
+    position: absolute;
+    left: 40px; top: 40px;
+    width: 50px; height: 50px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.55);
+  }
+  .abtn {
+    position: absolute;
+    right: 24px;
+    width: 104px; height: 64px;
+    border-radius: 14px;
+    border: 2px solid rgba(255,255,255,.5);
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    text-align: center;
+    line-height: 1.2;
+    padding-top: 12px;
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #btnE { bottom: 116px; background: rgba(217, 160, 30, .75); }
+  #btnR { bottom: 32px;  background: rgba(200, 46, 46, .75); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+  <div id="touch">
+    <div id="stick"><div id="knob"></div></div>
+    <div class="abtn" id="btnE">ERMAHNEN<br>⚠️</div>
+    <div class="abtn" id="btnR">MOBIL RUFEN<br>🚨</div>
+  </div>
+  <div id="overlay">
+    <div class="card" id="cardContent"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------- Grundlagen
+const W = 1280, H = 800;
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const overlay = document.getElementById("overlay");
+const cardContent = document.getElementById("cardContent");
+
+const IS_TOUCH = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+if (IS_TOUCH) document.body.classList.add("touch");
+
+function fitCanvas() {
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  canvas.style.width = (W * s) + "px";
+  canvas.style.height = (H * s) + "px";
+}
+addEventListener("resize", fitCanvas);
+fitCanvas();
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+// Zufallspunkt auf der Wiese, aber nicht im Teich oder im Späti
+function randPoint() {
+  for (let i = 0; i < 20; i++) {
+    const x = rnd(80, W - 80), y = rnd(120, H - 120);
+    const inPond = ((x - 1010) / 150) ** 2 + ((y - 560) / 100) ** 2 < 1;
+    const inSpaeti = x > 360 && x < 530 && y > 100 && y < 220;
+    if (!inPond && !inSpaeti) return { x, y };
+  }
+  return { x: W / 2, y: H / 2 };
+}
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------------------------------------------------------------- Spielregeln
+const GAME_SECONDS = 120;
+const ACTION_RANGE = 78;
+
+// Kleine Verstöße: Ermahnung genügt.
+const MINOR = [
+  { emoji: "🚴", text: "Radeln auf dem Gehweg" },
+  { emoji: "🗑️", text: "Müll daneben geworfen" },
+  { emoji: "🔊", text: "Bluetooth-Box auf Anschlag" },
+  { emoji: "🐦", text: "Tauben gefüttert" },
+  { emoji: "🌷", text: "Mitten durchs Blumenbeet" },
+  { emoji: "⚽", text: "Bolzen auf der Liegewiese" },
+];
+// Grobe Verstöße: Einsatz-Mobil rufen!
+const SEVERE = [
+  { emoji: "🔥", text: "Offenes Feuer außerhalb der Grillzone" },
+  { emoji: "🛋️", text: "Sperrmüll im Park abgeladen" },
+  { emoji: "🧨", text: "Böller gezündet – im Juli!" },
+  { emoji: "🎨", text: "Parkbank besprüht" },
+];
+
+const QUIPS = [
+  "Na, na, na!",
+  "§ 3 Grünanlagengesetz – so nicht!",
+  "Das gibt eine Ermahnung!",
+  "Beim nächsten Mal wird's teuer!",
+  "Ordnung muss sein!",
+  "Ich sehe alles. ALLES.",
+  "Das wandert ins Protokoll!",
+];
+
+const SHIRT_COLORS = ["#e74c3c","#8e44ad","#e67e22","#16a085","#c0392b","#d35400",
+                      "#7f8c8d","#f39c12","#27ae60","#2c3e50","#e84393","#00b894"];
+const SKIN_TONES = ["#f6d7b0","#eac086","#c68642","#8d5524","#f1c27d","#a1665e"];
+
+// ---------------------------------------------------------------- Spielzustand
+let state = "intro";      // intro | playing | over
+let score, timeLeft, missed, warned, called, npcs, effects, van, player, keys, lastT;
+let spawnTimer;
+
+function makeNPC(fromEdge) {
+  const p = randPoint();
+  const x = fromEdge ? pick([-30, W + 30]) : p.x;
+  const y = fromEdge ? rnd(120, H - 120) : p.y;
+  const t = randPoint();
+  return {
+    x, y,
+    tx: t.x, ty: t.y,
+    speed: rnd(38, 62),
+    shirt: pick(SHIRT_COLORS),
+    skin: pick(SKIN_TONES),
+    hair: pick(["#2d2019", "#6b4a2b", "#b8935f", "#3d3d3d", "#8a8a8a", "#a8352c"]),
+    state: "walk",        // walk | violate | leaving
+    violation: null,       // { def, severe, timer, total }
+    pauseT: 0,
+    bob: Math.random() * 6.28,
+  };
+}
+
+function reset() {
+  score = 0;
+  timeLeft = GAME_SECONDS;
+  missed = 0; warned = 0; called = 0;
+  npcs = Array.from({ length: 13 }, () => makeNPC(false));
+  effects = [];
+  van = null;
+  spawnTimer = 2.0;
+  player = { x: W / 2, y: H / 2, bob: 0, quip: null, quipT: 0 };
+  keys = {};
+}
+
+// ---------------------------------------------------------------- Eingabe
+addEventListener("keydown", e => {
+  if (state !== "playing") {
+    if (e.key === "Enter" || e.key === " ") startGame();
+    return;
+  }
+  keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === "e") actWarn();
+  if (e.key.toLowerCase() === "r") actCall();
+});
+addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+// Touch: Joystick + Buttons
+const stickEl = document.getElementById("stick");
+const knobEl = document.getElementById("knob");
+let stickVec = { x: 0, y: 0 };
+let stickId = null;
+
+function stickMove(t) {
+  const r = stickEl.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let dx = t.clientX - cx, dy = t.clientY - cy;
+  const len = Math.hypot(dx, dy), max = r.width / 2;
+  if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+  knobEl.style.left = (40 + dx) + "px";
+  knobEl.style.top = (40 + dy) + "px";
+  stickVec = { x: dx / max, y: dy / max };
+}
+stickEl.addEventListener("touchstart", e => {
+  e.preventDefault();
+  stickId = e.changedTouches[0].identifier;
+  stickMove(e.changedTouches[0]);
+});
+stickEl.addEventListener("touchmove", e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (t.identifier === stickId) stickMove(t);
+});
+const stickEnd = e => {
+  for (const t of e.changedTouches) if (t.identifier === stickId) {
+    stickId = null;
+    stickVec = { x: 0, y: 0 };
+    knobEl.style.left = "40px"; knobEl.style.top = "40px";
+  }
+};
+stickEl.addEventListener("touchend", stickEnd);
+stickEl.addEventListener("touchcancel", stickEnd);
+
+document.getElementById("btnE").addEventListener("touchstart", e => { e.preventDefault(); actWarn(); });
+document.getElementById("btnR").addEventListener("touchstart", e => { e.preventDefault(); actCall(); });
+
+// ---------------------------------------------------------------- Aktionen
+function nearestNPC() {
+  let best = null, bd = ACTION_RANGE;
+  for (const n of npcs) {
+    if (n.state === "leaving") continue;
+    const d = dist(player, n);
+    if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+
+function addFloat(x, y, text, color) {
+  effects.push({ x, y, text, color, t: 0 });
+}
+function bodoSays(text) {
+  player.quip = text;
+  player.quipT = 2.2;
+}
+
+function actWarn() {
+  if (state !== "playing") return;
+  const n = nearestNPC();
+  if (!n) return;
+  if (n.state === "violate" && !n.violation.severe) {
+    score += 10; warned++;
+    addFloat(n.x, n.y - 46, "+10 Ermahnt!", "#ffd93b");
+    bodoSays(pick(QUIPS));
+    endViolation(n, true);
+  } else if (n.state === "violate" && n.violation.severe) {
+    bodoSays("Das reicht nicht – ruf das Mobil! (R)");
+    addFloat(n.x, n.y - 46, "Zu harmlos!", "#ff9f43");
+  } else {
+    score -= 15;
+    addFloat(n.x, n.y - 46, "−15 Beschwerde!", "#ff6b6b");
+    bodoSays("Ups … verwechselt. Schönen Tag noch!");
+  }
+}
+
+function actCall() {
+  if (state !== "playing") return;
+  const n = nearestNPC();
+  if (!n) return;
+  if (n.state === "violate" && n.violation.severe) {
+    if (van) {
+      bodoSays("Das Mobil ist schon unterwegs!");
+      return;
+    }
+    score += 25; called++;
+    addFloat(n.x, n.y - 46, "+25 Mobil gerufen!", "#7bed9f");
+    bodoSays("Zentrale? Bodo hier. Einsatz!");
+    n.state = "leaving";     // wartet aufs Mobil
+    n.awaitVan = true;
+    van = {
+      x: n.x < W / 2 ? -80 : W + 80,
+      y: n.y,
+      target: n,
+      phase: "arrive",
+    };
+  } else if (n.state === "violate") {
+    score -= 15;
+    addFloat(n.x, n.y - 46, "−15 Überreaktion!", "#ff6b6b");
+    bodoSays("Zentrale: 'Bodo, dafür? Ernsthaft?'");
+    endViolation(n, true);
+  } else {
+    score -= 20;
+    addFloat(n.x, n.y - 46, "−20 Fehlalarm!", "#ff6b6b");
+    bodoSays("Zentrale: 'Bodo, bitte nicht schon wieder.'");
+  }
+}
+
+function endViolation(n, resolved) {
+  n.violation = null;
+  n.state = "walk";
+  const p = randPoint();
+  n.tx = p.x; n.ty = p.y;
+  if (!resolved) {
+    missed++;
+    score = Math.max(0, score - 5);
+  }
+}
+
+// ---------------------------------------------------------------- Update
+function update(dt) {
+  timeLeft -= dt;
+  if (timeLeft <= 0) { gameOver(); return; }
+
+  // Spieler
+  let dx = (keys["arrowright"] || keys["d"] ? 1 : 0) - (keys["arrowleft"] || keys["a"] ? 1 : 0) + stickVec.x;
+  let dy = (keys["arrowdown"] || keys["s"] ? 1 : 0) - (keys["arrowup"] || keys["w"] ? 1 : 0) + stickVec.y;
+  const l = Math.hypot(dx, dy);
+  if (l > 1) { dx /= l; dy /= l; }
+  player.x = clamp(player.x + dx * 230 * dt, 24, W - 24);
+  player.y = clamp(player.y + dy * 230 * dt, 90, H - 24);
+  if (l > 0.05) player.bob += dt * 11;
+  if (player.quipT > 0) { player.quipT -= dt; if (player.quipT <= 0) player.quip = null; }
+
+  // NPCs
+  for (const n of npcs) {
+    n.bob += dt * 7;
+    if (n.state === "walk") {
+      if (n.pauseT > 0) { n.pauseT -= dt; continue; }
+      const d = Math.hypot(n.tx - n.x, n.ty - n.y);
+      if (d < 6) {
+        n.pauseT = rnd(0.5, 2.5);
+        const p = randPoint();
+        n.tx = p.x; n.ty = p.y;
+      } else {
+        n.x += (n.tx - n.x) / d * n.speed * dt;
+        n.y += (n.ty - n.y) / d * n.speed * dt;
+      }
+    } else if (n.state === "violate") {
+      n.violation.timer -= dt;
+      if (n.violation.timer <= 0) {
+        addFloat(n.x, n.y - 46, "Entwischt! −5", "#ff9f43");
+        endViolation(n, false);
+      }
+    }
+  }
+
+  // Neue Verstöße
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    spawnTimer = rnd(1.6, 3.4);
+    const candidates = npcs.filter(n => n.state === "walk" && n.x > 60 && n.x < W - 60);
+    const active = npcs.filter(n => n.state === "violate").length;
+    if (candidates.length && active < 4) {
+      const n = pick(candidates);
+      const severe = Math.random() < 0.3;
+      const def = pick(severe ? SEVERE : MINOR);
+      const total = severe ? rnd(11, 15) : rnd(7, 11);
+      n.state = "violate";
+      n.violation = { def, severe, timer: total, total };
+    }
+  }
+
+  // Einsatz-Mobil
+  if (van) {
+    if (van.phase === "arrive") {
+      const t = van.target;
+      const d = Math.hypot(t.x - van.x, t.y - van.y);
+      if (d < 46) {
+        van.phase = "leave";
+        van.exitX = van.x < W / 2 ? -120 : W + 120;
+        const idx = npcs.indexOf(t);
+        if (idx >= 0) npcs.splice(idx, 1);
+        setTimeout(() => { if (state === "playing") npcs.push(makeNPC(true)); }, 3000);
+      } else {
+        van.x += (t.x - van.x) / d * 320 * dt;
+        van.y += (t.y - van.y) / d * 320 * dt;
+      }
+    } else {
+      const d = Math.abs(van.exitX - van.x);
+      if (d < 10) van = null;
+      else van.x += Math.sign(van.exitX - van.x) * 340 * dt;
+    }
+  }
+
+  // Effekte
+  for (const e of effects) e.t += dt;
+  effects = effects.filter(e => e.t < 1.4);
+}
+
+// ---------------------------------------------------------------- Zeichnen
+const trees = Array.from({ length: 14 }, (_, i) => ({
+  x: [90, 200, 340, 1180, 1080, 950, 330, 1220, 60, 700, 560, 880, 260, 1130][i],
+  y: [150, 620, 720, 180, 700, 130, 260, 460, 520, 720, 230, 690, 140, 320][i],
+  r: 26 + (i * 7) % 18,
+}));
+
+function drawPark() {
+  // Wiese
+  ctx.fillStyle = "#4a8f3c";
+  ctx.fillRect(0, 0, W, H);
+  // Wiesenflecken
+  ctx.fillStyle = "#559a44";
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 733) % W, y = 90 + (i * 397) % (H - 120);
+    ctx.beginPath(); ctx.ellipse(x, y, 40, 22, 0, 0, 7); ctx.fill();
+  }
+  // Wege
+  ctx.fillStyle = "#c9b48a";
+  ctx.fillRect(0, 380, W, 70);
+  ctx.fillRect(590, 80, 70, H - 80);
+  // Teich
+  ctx.fillStyle = "#3b78b0";
+  ctx.beginPath(); ctx.ellipse(1010, 560, 130, 80, -0.2, 0, 7); ctx.fill();
+  ctx.fillStyle = "#5b98d0";
+  ctx.beginPath(); ctx.ellipse(990, 545, 90, 50, -0.2, 0, 7); ctx.fill();
+  // Grillzone
+  ctx.fillStyle = "rgba(180, 140, 90, .55)";
+  ctx.fillRect(90, 240, 170, 110);
+  ctx.strokeStyle = "#7a5c33"; ctx.lineWidth = 3;
+  ctx.strokeRect(90, 240, 170, 110);
+  ctx.fillStyle = "#3d2f1c"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("🔥 GRILLZONE (erlaubt)", 175, 300);
+  // Späti
+  ctx.fillStyle = "#8a6a4a";
+  ctx.fillRect(380, 120, 130, 80);
+  ctx.fillStyle = "#e3c14f";
+  ctx.fillRect(380, 108, 130, 18);
+  ctx.fillStyle = "#2d2418"; ctx.font = "bold 12px sans-serif";
+  ctx.fillText("SPÄTI", 445, 122);
+  ctx.fillStyle = "#5a4630";
+  ctx.fillRect(425, 160, 40, 40);
+  // Bänke
+  ctx.fillStyle = "#7a5c33";
+  for (const [bx, by] of [[320, 470], [820, 330], [740, 620]]) {
+    ctx.fillRect(bx, by, 70, 14);
+    ctx.fillRect(bx + 6, by + 14, 8, 12);
+    ctx.fillRect(bx + 56, by + 14, 8, 12);
+  }
+  // Bäume
+  for (const t of trees) {
+    ctx.fillStyle = "rgba(0,0,0,.15)";
+    ctx.beginPath(); ctx.ellipse(t.x + 5, t.y + 8, t.r, t.r * 0.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#5a4630";
+    ctx.fillRect(t.x - 5, t.y - 4, 10, 18);
+    ctx.fillStyle = "#2e6b28";
+    ctx.beginPath(); ctx.arc(t.x, t.y - 16, t.r, 0, 7); ctx.fill();
+    ctx.fillStyle = "#3a7d33";
+    ctx.beginPath(); ctx.arc(t.x - t.r * 0.3, t.y - 16 - t.r * 0.3, t.r * 0.6, 0, 7); ctx.fill();
+  }
+}
+
+function drawPerson(x, y, skin, shirt, hair, bob, isBodo) {
+  const hop = Math.abs(Math.sin(bob)) * 3;
+  y -= hop;
+  ctx.fillStyle = "rgba(0,0,0,.2)";
+  ctx.beginPath(); ctx.ellipse(x, y + 22 + hop, 14, 5, 0, 0, 7); ctx.fill();
+  // Beine
+  ctx.fillStyle = isBodo ? "#1e2a4a" : "#333";
+  ctx.fillRect(x - 8, y + 8, 6, 14);
+  ctx.fillRect(x + 2, y + 8, 6, 14);
+  // Körper
+  ctx.fillStyle = shirt;
+  ctx.beginPath();
+  ctx.roundRect(x - 11, y - 14, 22, 26, 6);
+  ctx.fill();
+  if (isBodo) {
+    // Warnweste-Streifen
+    ctx.fillStyle = "#f7d823";
+    ctx.fillRect(x - 11, y - 6, 22, 5);
+  }
+  // Kopf
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(x, y - 24, 10, 0, 7); ctx.fill();
+  // Haare / Mütze
+  if (isBodo) {
+    ctx.fillStyle = "#1d4ed8";
+    ctx.beginPath(); ctx.arc(x, y - 27, 10, Math.PI, 0); ctx.fill();
+    ctx.fillRect(x - 12, y - 28, 24, 4);
+  } else {
+    ctx.fillStyle = hair;
+    ctx.beginPath(); ctx.arc(x, y - 27, 9, Math.PI, 0); ctx.fill();
+  }
+}
+
+function drawBubble(x, y, text, color, progress) {
+  ctx.font = "22px sans-serif";
+  const w = 46;
+  ctx.fillStyle = "#fff";
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y - 74, w, 38, 9);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y - 37); ctx.lineTo(x + 6, y - 37); ctx.lineTo(x, y - 27);
+  ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y - 54);
+  // Zeitbalken
+  ctx.fillStyle = "#ddd";
+  ctx.fillRect(x - w / 2, y - 34, w, 4);
+  ctx.fillStyle = color;
+  ctx.fillRect(x - w / 2, y - 34, w * progress, 4);
+}
+
+function drawSpeech(x, y, text) {
+  ctx.font = "bold 13px sans-serif";
+  const w = ctx.measureText(text).width + 20;
+  const bx = clamp(x, w / 2 + 8, W - w / 2 - 8);
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  ctx.strokeStyle = "#1d4ed8"; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(bx - w / 2, y - 78, w, 26, 8);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#1e2a4a";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, bx, y - 65);
+}
+
+function drawVan(v) {
+  ctx.save();
+  ctx.translate(v.x, v.y);
+  ctx.fillStyle = "rgba(0,0,0,.2)";
+  ctx.beginPath(); ctx.ellipse(0, 20, 42, 9, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#e8e8e8";
+  ctx.beginPath(); ctx.roundRect(-40, -18, 80, 36, 7); ctx.fill();
+  ctx.fillStyle = "#1d4ed8";
+  ctx.fillRect(-40, -2, 80, 8);
+  ctx.fillStyle = "#222";
+  ctx.beginPath(); ctx.arc(-24, 20, 8, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(24, 20, 8, 0, 7); ctx.fill();
+  // Blaulicht
+  ctx.fillStyle = (Math.floor(performance.now() / 180) % 2) ? "#3b82f6" : "#93c5fd";
+  ctx.fillRect(-8, -26, 16, 8);
+  ctx.fillStyle = "#1e2a4a";
+  ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("ORDNUNGSAMT", 0, -10);
+  ctx.restore();
+}
+
+function draw() {
+  drawPark();
+
+  const near = state === "playing" ? nearestNPC() : null;
+
+  // Nach y sortiert zeichnen
+  const drawList = [...npcs].sort((a, b) => a.y - b.y);
+  for (const n of drawList) {
+    if (n === near) {
+      ctx.strokeStyle = "rgba(255,255,255,.9)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.arc(n.x, n.y, 30, 0, 7); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    drawPerson(n.x, n.y, n.skin, n.shirt, n.hair, n.state === "walk" && n.pauseT <= 0 ? n.bob : 0, false);
+    if (n.state === "violate") {
+      const v = n.violation;
+      drawBubble(n.x, n.y, v.def.emoji, v.severe ? "#dc2626" : "#eab308", v.timer / v.total);
+    }
+  }
+
+  // Bodo
+  drawPerson(player.x, player.y, "#f6d7b0", "#1d4ed8", "#000", player.bob, true);
+  if (player.quip) drawSpeech(player.x, player.y, player.quip);
+
+  if (van) drawVan(van);
+
+  // Hinweis am nächsten NPC
+  if (near && near.state === "violate") {
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    const v = near.violation;
+    const hint = v.severe
+      ? (IS_TOUCH ? "🚨 MOBIL RUFEN – " : "🚨 [R] rufen – ") + v.def.text
+      : (IS_TOUCH ? "⚠️ ERMAHNEN – " : "⚠️ [E] ermahnen – ") + v.def.text;
+    ctx.fillStyle = "rgba(0,0,0,.55)";
+    const tw = ctx.measureText(hint).width + 16;
+    const hx = clamp(near.x, tw / 2 + 4, W - tw / 2 - 4);
+    ctx.beginPath(); ctx.roundRect(hx - tw / 2, near.y + 28, tw, 22, 6); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.textBaseline = "middle";
+    ctx.fillText(hint, hx, near.y + 39);
+  }
+
+  // Effekte
+  for (const e of effects) {
+    ctx.globalAlpha = 1 - e.t / 1.4;
+    ctx.fillStyle = e.color;
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 3;
+    ctx.strokeText(e.text, e.x, e.y - e.t * 34);
+    ctx.fillText(e.text, e.x, e.y - e.t * 34);
+    ctx.globalAlpha = 1;
+  }
+
+  // HUD
+  ctx.fillStyle = "rgba(20, 35, 18, .85)";
+  ctx.fillRect(0, 0, W, 64);
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 24px sans-serif";
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillText("★ " + score, 24, 32);
+  ctx.textAlign = "center";
+  const mm = Math.floor(Math.max(0, timeLeft) / 60);
+  const ss = String(Math.floor(Math.max(0, timeLeft) % 60)).padStart(2, "0");
+  ctx.fillText("⏱ " + mm + ":" + ss, W / 2, 32);
+  ctx.font = "15px sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`⚠️ ${warned}   🚨 ${called}   💨 entwischt: ${missed}`, W - 24, 32);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#c9d6c2";
+  ctx.font = "13px sans-serif";
+  ctx.fillText("Bodo Bußgeld – Ordnungsamt-Simulator", 24, 54);
+}
+
+// ---------------------------------------------------------------- Ablauf
+function loop(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000 || 0);
+  lastT = t;
+  if (state === "playing") update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function startGame() {
+  reset();
+  state = "playing";
+  overlay.classList.add("hidden");
+}
+
+function rankFor(s) {
+  if (s < 60) return "Praktikant:in der Parkaufsicht 🌱";
+  if (s < 150) return "Kiez-Kontrolleur:in 📋";
+  if (s < 280) return "Bezirksmeister:in der Ordnung 🏅";
+  return "Legende vom Grünanlagenamt 👑";
+}
+
+function gameOver() {
+  state = "over";
+  cardContent.innerHTML = `
+    <h1>Feierabend! 🕔</h1>
+    <h2>Bodos Schicht ist vorbei.</h2>
+    <div class="big">★ ${score} Punkte</div>
+    <div class="rank">${rankFor(score)}</div>
+    <div class="rules">
+      <ul>
+        <li>⚠️ Ermahnungen ausgesprochen: <b>${warned}</b></li>
+        <li>🚨 Einsatz-Mobil gerufen: <b>${called}</b></li>
+        <li>💨 Entwischt: <b>${missed}</b></li>
+      </ul>
+    </div>
+    <button id="btnStart">Nochmal! (Enter)</button>`;
+  overlay.classList.remove("hidden");
+  document.getElementById("btnStart").addEventListener("click", startGame);
+}
+
+function showIntro() {
+  cardContent.innerHTML = `
+    <h1>👮 Bodo Bußgeld</h1>
+    <h2>Ordnungsamt-Simulator Berlin – Schicht im Volkspark</h2>
+    <p>Du bist <b>Bodo Bußgeld</b>, Berlins pingeligster Mitarbeiter des
+       Ordnungsamts. Der Park ist voll – und irgendwer hält sich garantiert
+       nicht an die Regeln. Zwei Minuten Schicht. Zeig, was Ordnung heißt!</p>
+    <div class="rules">
+      <ul>
+        <li>🚶 Bewegen: ${IS_TOUCH ? "Joystick unten links" : "<kbd>WASD</kbd> / Pfeiltasten"}</li>
+        <li>⚠️ <b>Gelbe Blase</b> = kleiner Verstoß → hingehen &amp;
+            ${IS_TOUCH ? "<b>ERMAHNEN</b> tippen" : "<kbd>E</kbd> drücken"} (+10)</li>
+        <li>🚨 <b>Rote Blase</b> = grober Verstoß → hingehen &amp;
+            ${IS_TOUCH ? "<b>MOBIL RUFEN</b> tippen" : "<kbd>R</kbd> drücken"} (+25)</li>
+        <li>❌ Unschuldige behelligen oder überreagieren kostet Punkte!</li>
+        <li>💨 Läuft die Blase ab, ist der Übeltäter entwischt (−5)</li>
+      </ul>
+    </div>
+    <p class="fair">Bodo ist streng, aber fair: Die Parkregeln gelten für
+       ausnahmslos alle Besucher:innen – Bodo schaut nur auf das Verhalten.</p>
+    <button id="btnStart">Schicht beginnen! (Enter)</button>`;
+  overlay.classList.remove("hidden");
+  document.getElementById("btnStart").addEventListener("click", startGame);
+}
+
+reset();
+showIntro();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
